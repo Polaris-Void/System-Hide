@@ -1,4 +1,4 @@
-﻿@echo off 2>nul
+@echo off 2>nul
 @echo off
 chcp 65001 >nul
 title System Hide
