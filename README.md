@@ -18,6 +18,9 @@ English | [فارسی](README.FA.md)
 ---
 
 
+
+<p align="center"><img src="PREVIEW.png" alt="System-Hide" width="100%"></p>
+
 ## Why System + Hidden?
 
 Explorer has two layers of invisibility. *Hidden* items appear the moment

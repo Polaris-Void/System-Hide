@@ -22,6 +22,9 @@
 ---
 
 
+
+<p align="center"><img src="PREVIEW.FA.png" alt="System-Hide" width="100%"></p>
+
 ## چرا System + Hidden؟
 
 اکسپلورر دو لایه نامرئی دارد. آیتم *مخفی* به محض تیک «Hidden items» دیده
