@@ -40,10 +40,14 @@ removes) exactly that pair of attributes, recursively for folders.
      path; spaces, `&` and `!` in names survive intact
 - **Drop onto the icon** — drag files/folders onto `System-Hide.bat` itself
   and choose Hide or Unhide from the menu that opens
-- **Recursive for folders** — contents get the same attributes (`/s /d`)
+- **Recursive for folders** — contents get the same attributes (`/s /d`).
+  This applies to Unhide too: unhiding a folder removes `+s +h` from
+  **everything inside it**, including items that were already hidden
+  before System-Hide ever touched them
 - **Self-protecting** — the script never leaves itself hidden
 - **Confirmations everywhere** — preview + Y/N before anything changes,
-  with a final count of processed items
+  with an honest final count: items that succeeded and items that failed
+  (`attrib` results are checked per item; failures show as `[FAIL]`)
 - No admin rights, no install, no network — pure `attrib`
 
 <a name="requirements"></a>
@@ -51,7 +55,8 @@ removes) exactly that pair of attributes, recursively for folders.
 
 Windows 10/11. No administrator rights needed for your own files
 (items owned by other accounts or the system may refuse attribute
-changes, and are reported in the final count).
+changes; those are reported as `[FAIL]` and counted separately in the
+final count, never as success).
 
 ## Usage
 
@@ -75,7 +80,7 @@ run System-Hide and Unhide them.
 <thead><tr><th align="left">Item</th><th align="left">Effect</th></tr></thead>
 <tbody>
 <tr><td align="left">Chosen files</td><td align="left"><code>attrib +s +h</code> (Hide) or <code>attrib -s -h</code> (Unhide)</td></tr>
-<tr><td align="left">Chosen folders</td><td align="left">Same attributes on the folder <strong>and everything inside it</strong> (<code>/s /d</code>)</td></tr>
+<tr><td align="left">Chosen folders</td><td align="left">Same attributes on the folder <strong>and everything inside it</strong> (<code>/s /d</code>) — in Unhide mode this also unhides items that were hidden before, not only ones System-Hide hid</td></tr>
 <tr><td align="left">File contents / names / locations</td><td align="left">Never touched — nothing is deleted, encrypted or moved</td></tr>
 <tr><td align="left">The script itself</td><td align="left">Explicitly un-hidden again if a bulk operation caught it</td></tr>
 <tr><td align="left">Registry / system settings</td><td align="left">Nothing is touched</td></tr>
@@ -84,7 +89,9 @@ run System-Hide and Unhide them.
 ## Undo
 
 Run the script, choose **Unhide**, pick the same items. Attributes return
-to normal instantly — that is the whole design.
+to normal instantly — that is the whole design. Note the scope: unhiding
+a folder unhides its entire contents recursively, so pick the folder
+itself only if everything inside it should become visible.
 
 ## FAQ
 

@@ -1,5 +1,4 @@
 @echo off 2>nul
-@echo off
 :: --- Stash command-line arguments (icon drop) while delayed expansion is
 ::     still OFF, so paths containing &, spaces and ! survive intact. The
 ::     quoted arguments are replayed from this file in DROP mode; lines read
@@ -176,6 +175,7 @@ goto OPT1_EMPTY
 call :DRAW_HEADER "!MODE_TITLE! EVERYTHING - PROCESSING"
 echo.
 set "OK_COUNT=0"
+set "FAIL_COUNT=0"
 for /f "delims=" %%F in ('dir /a /b 2^>nul') do (
     set "SKIP_THIS=0"
     if /i "!MODE!"=="HIDE" if /i "%%F"=="!SCRIPT!" set "SKIP_THIS=1"
@@ -186,7 +186,7 @@ for /f "delims=" %%F in ('dir /a /b 2^>nul') do (
 )
 echo.
 echo  --------------------------------------------------------------------------
-echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!.
+echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!, !FAIL_COUNT! failed.
 echo  ==========================================================================
 echo.
 pause
@@ -348,6 +348,7 @@ goto OPT2_CONFIRM
 call :DRAW_HEADER "!MODE_TITLE! SELECTED - PROCESSING"
 echo.
 set "OK_COUNT=0"
+set "FAIL_COUNT=0"
 for /l %%I in (1,1,!ITEM_COUNT!) do (
     if "!SEL_%%I!"=="1" (
         call :GET_PATH_META "!ITEM_%%I!"
@@ -356,7 +357,7 @@ for /l %%I in (1,1,!ITEM_COUNT!) do (
 )
 echo.
 echo  --------------------------------------------------------------------------
-echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!.
+echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!, !FAIL_COUNT! failed.
 echo  ==========================================================================
 echo.
 pause
@@ -416,11 +417,12 @@ goto OPT3_PREVIEW
 call :DRAW_HEADER "!MODE_TITLE! PATHS - PROCESSING"
 echo.
 set "OK_COUNT=0"
+set "FAIL_COUNT=0"
 >"%SH_ARGFILE%" echo(!DROP!
 call :LIST_FROM_FILE :PROCESS_LIST
 echo.
 echo  --------------------------------------------------------------------------
-echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!.
+echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!, !FAIL_COUNT! failed.
 echo  ==========================================================================
 echo.
 pause
@@ -495,10 +497,11 @@ goto DROP_ICON_PREVIEW
 call :DRAW_HEADER "DROP MODE - !MODE_TITLE! PROCESSING"
 echo.
 set "OK_COUNT=0"
+set "FAIL_COUNT=0"
 call :LIST_FROM_FILE :PROCESS_LIST
 echo.
 echo  --------------------------------------------------------------------------
-echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!.
+echo   Completed: !OK_COUNT! item^(s^) !MODE_PAST!, !FAIL_COUNT! failed.
 echo  ==========================================================================
 echo.
 pause
@@ -613,16 +616,38 @@ if /i "!MODE!"=="HIDE" (
     )
 )
 
+set "AP_FAIL=0"
 if /i "!AP_TYPE!"=="D" (
     attrib !ATTR_FLAGS! "!AP_FULL!" >nul 2>&1
-    attrib !ATTR_FLAGS! "!AP_FULL!\*" /s /d >nul 2>&1
-    if /i "!MODE!"=="HIDE" if "!SELF_WAS_HIDDEN!"=="0" attrib -s -h "!SCRIPT_FULL!" >nul 2>&1
-    echo   [OK] * !AP_LABEL!\
+    if errorlevel 1 set "AP_FAIL=1"
+    rem Contents only if the folder is not empty: attrib on an empty
+    rem wildcard reports "File not found", which is not a real failure.
+    dir /a /b "!AP_FULL!" >nul 2>&1
+    if not errorlevel 1 (
+        attrib !ATTR_FLAGS! "!AP_FULL!\*" /s /d >nul 2>&1
+        if errorlevel 1 set "AP_FAIL=1"
+    )
+    if /i "!MODE!"=="HIDE" if "!SELF_WAS_HIDDEN!"=="0" (
+        attrib -s -h "!SCRIPT_FULL!" >nul 2>&1
+        if errorlevel 1 set "AP_FAIL=1"
+    )
+    if "!AP_FAIL!"=="1" (
+        echo   [FAIL] * !AP_LABEL!\
+        set /a "FAIL_COUNT+=1"
+    ) else (
+        echo   [OK] * !AP_LABEL!\
+        set /a "OK_COUNT+=1"
+    )
 ) else (
     attrib !ATTR_FLAGS! "!AP_FULL!" >nul 2>&1
-    echo   [OK] * !AP_LABEL!
+    if errorlevel 1 (
+        echo   [FAIL] * !AP_LABEL!
+        set /a "FAIL_COUNT+=1"
+    ) else (
+        echo   [OK] * !AP_LABEL!
+        set /a "OK_COUNT+=1"
+    )
 )
-set /a "OK_COUNT+=1"
 exit /b 0
 
 :PARSE_SELECTION
@@ -753,6 +778,7 @@ if /i "!MODE!"=="HIDE" if /i "!META_NAME!"=="!SCRIPT!" (
 )
 if not exist "!P_RAW!" (
     echo   [ERR] Not found: !P_RAW!
+    set /a "FAIL_COUNT+=1"
     shift
     goto PROC_LOOP
 )
@@ -761,7 +787,7 @@ call :APPLY_SINGLE "!META_FULL!" "!ITEM_TYPE!" "!META_FULL!"
 shift
 goto PROC_LOOP
 :PROC_DONE
-endlocal & set "OK_COUNT=%OK_COUNT%"
+endlocal & set "OK_COUNT=%OK_COUNT%" & set "FAIL_COUNT=%FAIL_COUNT%"
 exit /b 0
 
 :LIST_FROM_FILE
