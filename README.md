@@ -43,13 +43,13 @@ removes) exactly that pair of attributes, recursively for folders.
      path; spaces, `&` and `!` in names survive intact
 - **Drop onto the icon** — drag files/folders onto `System-Hide.bat` itself
   and choose Hide or Unhide from the menu that opens
-- **Links are never followed** — junctions and symlinks are shown as `[L]` and skipped (counted as skipped), so hiding a link cannot change its target tree
-- **Drive roots are refused** — a drive root or UNC share root (however typed: `C:\`, `C:\.`, `C:\folder\..`) is skipped, and “Everything in this folder” refuses to run at a drive root
+- **Links you pick are never followed** — a junction/symlink you select or type is shown as `[L]` and skipped (counted as skipped), so hiding a link cannot change its target tree. A junction/symlink *inside* a chosen folder is part of its contents (`attrib /s /d`); whether Windows follows it there is up to `attrib`, so do not hide a folder that contains a junction pointing outside it
+- **Drive roots are refused** — a drive root or UNC share root (however typed: `C:\`, `C:\.`, `C:\folder\..`, `\\?\C:\`, `\\.\C:\`) is skipped, and “Everything in this folder” refuses to run at a drive root
 - **Recursive for folders** — contents get the same attributes (`/s /d`).
   This applies to Unhide too: unhiding a folder removes `+s +h` from
   **everything inside it**, including items that were already hidden
   before System-Hide ever touched them
-- **Self-protecting** — the script restores its own exact previous Hidden/System state after a bulk operation, and is skipped by full path when dropped/typed (a same-named file elsewhere is treated normally)
+- **Self-protecting** — the script itself is skipped by full path when dropped/typed (a same-named file elsewhere is treated normally), hiding the script's own folder or any folder above it is refused (it would hide the script), and if a bulk operation still catches the script file its exact previous Hidden/System state is restored
 - **Confirmations everywhere** — preview + Y/N before anything changes,
   with an honest final count: succeeded, failed and skipped items
   (`attrib` results are checked per item; failures show as `[FAIL]`,
@@ -88,7 +88,7 @@ run System-Hide and Unhide them.
 <tr><td align="left">Chosen files</td><td align="left"><code>attrib +s +h</code> (Hide) or <code>attrib -s -h</code> (Unhide)</td></tr>
 <tr><td align="left">Chosen folders</td><td align="left">Same attributes on the folder <strong>and everything inside it</strong> (<code>/s /d</code>) — in Unhide mode this also unhides items that were hidden before, not only ones System-Hide hid</td></tr>
 <tr><td align="left">File contents / names / locations</td><td align="left">Never touched — nothing is deleted, encrypted or moved</td></tr>
-<tr><td align="left">The script itself</td><td align="left">Explicitly un-hidden again if a bulk operation caught it</td></tr>
+<tr><td align="left">The script itself</td><td align="left">Skipped by full path; its folder and folders above it are refused in Hide mode; if a bulk operation catches it, its exact previous Hidden/System state is restored</td></tr>
 <tr><td align="left">Registry / system settings</td><td align="left">Nothing is touched</td></tr>
 </tbody></table>
 
@@ -120,7 +120,7 @@ and nothing else. Dropped/typed paths pass through a temporary file in
 `%TEMP%` that is deleted on normal exit; if you close the window or
 press Ctrl+C mid-run that temp file (with the paths in it) can remain
 in `%TEMP%` — delete `~sh_*.tmp` there if that matters to you. The exit
-code is non-zero if the last operation had failures.
+code is non-zero if the last operation had failures. On normal exit the console colour and code page are restored (the window size stays 78x32). Names containing a `%VAR%` pair are handled in the numbered list; in typed/dropped paths such a name may still be expanded by `cmd.exe`, so check the preview before confirming.
 
 ## License
 

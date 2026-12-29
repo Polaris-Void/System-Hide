@@ -5,28 +5,51 @@
 ::     by for /f under disabled delayed expansion are never corrupted. ---
 set "SH_TEMPDIR=%TEMP%"
 if not defined TEMP set "SH_TEMPDIR=%SystemRoot%\Temp"
+rem Fresh random names that do not collide with a leftover file from an
+rem earlier run, so a stale list can never be replayed as this run's.
+:SH_TEMP_NAMES
 set "SH_ARGFILE=%SH_TEMPDIR%\~sh_args_%RANDOM%%RANDOM%.tmp"
 set "SH_LISTFILE=%SH_TEMPDIR%\~sh_list_%RANDOM%%RANDOM%.tmp"
+if exist "%SH_ARGFILE%" goto SH_TEMP_NAMES
+if exist "%SH_LISTFILE%" goto SH_TEMP_NAMES
 if "%~1"=="" goto SH_STASH_DONE
 set "SH_DROPPED=1"
 :SH_STASH_LOOP
 >>"%SH_ARGFILE%" echo "%~1"
+if errorlevel 1 goto SH_TEMP_FAIL
+if not exist "%SH_ARGFILE%" goto SH_TEMP_FAIL
 shift
 if not "%~1"=="" goto SH_STASH_LOOP
+goto SH_STASH_DONE
+:SH_TEMP_FAIL
+echo [ERROR] Could not write the temporary file in "%SH_TEMPDIR%".
+echo         Nothing was changed. Check that the folder is writable.
+del "%SH_ARGFILE%" >nul 2>&1
+pause
+exit /b 1
 :SH_STASH_DONE
+for /f "tokens=2 delims=:" %%C in ('chcp') do set "OLD_CP=%%C"
+if defined OLD_CP set "OLD_CP=%OLD_CP: =%"
 chcp 65001 >nul
 title System Hide
 color 0A
 mode con: cols=78 lines=32
 setlocal EnableExtensions EnableDelayedExpansion
+set "PUSHED=0"
 pushd "%~dp0"
 if errorlevel 1 (
     echo [ERROR] Could not switch to the script folder. Nothing was changed.
     pause
+    del "%SH_ARGFILE%" >nul 2>&1
+    del "%SH_LISTFILE%" >nul 2>&1
+    color
+    if defined OLD_CP chcp %OLD_CP% >nul
     exit /b 1
 )
+set "PUSHED=1"
 set "SCRIPT=%~nx0"
 set "SCRIPT_FULL=%~f0"
+set "SCRIPT_DIR=%~dp0"
 set "OK_COUNT=0"
 set "FAIL_COUNT=0"
 set "SKIP_COUNT=0"
@@ -127,10 +150,21 @@ goto SUBMENU
 :OPT1_EVERYTHING
 if "!CD:~1,2!"==":\" if "!CD:~3!"=="" goto OPT1_ROOT
 call :BUILD_LIST
+if "!LIST_FAIL!"=="1" goto LIST_FAIL_SCREEN
 set "ALL_CNT=0"
 call :LIST_FROM_FILE :COUNT_ONE "%SH_LISTFILE%"
 if "!ALL_CNT!"=="0" goto OPT1_EMPTY
 goto OPT1_PREVIEW
+
+:LIST_FAIL_SCREEN
+call :DRAW_HEADER "!MODE_TITLE! MENU"
+echo.
+echo   [ERR] Could not build the item list for this folder ^(the folder
+echo         or the temporary folder "%SH_TEMPDIR%" is not readable /
+echo         writable^). Nothing was changed.
+echo.
+pause
+goto SUBMENU
 
 :OPT1_ROOT
 call :DRAW_HEADER "!MODE_TITLE! EVERYTHING"
@@ -160,6 +194,9 @@ echo.
 call :DRAW_FOOTER "[Y] Yes   [N] No   [B] Back   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Confirm > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto OPT1_INVALID
 set "CMD_KEY=!CHOICE: =!"
 if not defined CMD_KEY goto OPT1_INVALID
@@ -183,6 +220,9 @@ echo.
 call :DRAW_FOOTER "[B] Back   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Select > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto OPT1_EMPTY_ERR
 set "CMD_KEY=!CHOICE: =!"
 if /i "!CMD_KEY!"=="B" goto SUBMENU
@@ -219,6 +259,7 @@ if defined ITEM_COUNT (
     for /l %%I in (1,1,!ITEM_COUNT!) do set "SEL_%%I="
 )
 call :BUILD_LIST
+if "!LIST_FAIL!"=="1" goto LIST_FAIL_SCREEN
 set "ALL_CNT=0"
 call :LIST_FROM_FILE :COUNT_ONE "%SH_LISTFILE%"
 set "ITEM_COUNT=!ALL_CNT!"
@@ -234,6 +275,9 @@ echo.
 call :DRAW_FOOTER "[B] Back   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Select > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto OPT2_EMPTY_ERR
 set "CMD_KEY=!CHOICE: =!"
 if /i "!CMD_KEY!"=="B" goto SUBMENU
@@ -262,6 +306,9 @@ echo  ==========================================================================
 echo.
 set "SEL_IN="
 set /p "SEL_IN=  Toggle / Command > "
+if not defined SEL_IN set /a "EMPTY_IN+=1"
+if not defined SEL_IN if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined SEL_IN set "EMPTY_IN=0"
 if not defined SEL_IN goto OPT2_DRAW
 set "CMD_KEY=!SEL_IN: =!"
 if not defined CMD_KEY goto OPT2_DRAW
@@ -279,10 +326,18 @@ if /i "!CMD_KEY!"=="0" goto EXIT_APP
 if /i "!CMD_KEY!"=="Y" goto OPT2_CHECK_SEL
 
 set "TOGGLED_ANY=0"
+set "INVALID_ANY=0"
 call :PARSE_SELECTION
 if "!TOGGLED_ANY!"=="0" (
     echo.
     echo   [ERR] Invalid input or number out of range ^(1-!ITEM_COUNT!^).
+    echo.
+    pause
+)
+if "!TOGGLED_ANY!"=="1" if "!INVALID_ANY!"=="1" (
+    echo.
+    echo   [WARN] Some entries were invalid or out of range ^(1-!ITEM_COUNT!^)
+    echo          and were ignored; the valid numbers were toggled.
     echo.
     pause
 )
@@ -316,6 +371,9 @@ echo.
 call :DRAW_FOOTER "[Y] Yes   [N] Back to list   [B] Back to menu   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Confirm > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto OPT2_CONF_ERR
 set "CMD_KEY=!CHOICE: =!"
 if not defined CMD_KEY goto OPT2_CONF_ERR
@@ -381,12 +439,17 @@ echo   Mode: !MODE_TITLE! (!ATTR_FLAGS!)
 call :DRAW_LEGEND
 echo.
 >"%SH_ARGFILE%" echo(!DROP!
+if errorlevel 1 goto OPT3_TEMP_FAIL
+if not exist "%SH_ARGFILE%" goto OPT3_TEMP_FAIL
 set "PRV_IDX=0"
 call :LIST_FROM_FILE :PREVIEW_LIST
 echo.
 call :DRAW_FOOTER "[Y] Yes   [N] Drag again   [B] Back   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Confirm > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto OPT3_PREV_ERR
 set "CMD_KEY=!CHOICE: =!"
 if not defined CMD_KEY goto OPT3_PREV_ERR
@@ -402,6 +465,14 @@ echo.
 pause
 goto OPT3_PREVIEW
 
+:OPT3_TEMP_FAIL
+echo.
+echo   [ERR] Could not write the temporary file in "%SH_TEMPDIR%".
+echo         Nothing was changed.
+echo.
+pause
+goto SUBMENU
+
 :OPT3_EXEC
 call :DRAW_HEADER "!MODE_TITLE! PATHS - PROCESSING"
 echo.
@@ -409,6 +480,8 @@ set "OK_COUNT=0"
 set "FAIL_COUNT=0"
 set "SKIP_COUNT=0"
 >"%SH_ARGFILE%" echo(!DROP!
+if errorlevel 1 goto OPT3_TEMP_FAIL
+if not exist "%SH_ARGFILE%" goto OPT3_TEMP_FAIL
 call :LIST_FROM_FILE :PROCESS_LIST
 echo.
 echo  --------------------------------------------------------------------------
@@ -474,6 +547,9 @@ echo.
 call :DRAW_FOOTER "[Y] Yes   [N] Back   [B] Back   [0] Exit"
 set "CHOICE="
 set /p "CHOICE=  Confirm > "
+if not defined CHOICE set /a "EMPTY_IN+=1"
+if not defined CHOICE if !EMPTY_IN! GEQ 100 goto EXIT_APP
+if defined CHOICE set "EMPTY_IN=0"
 if not defined CHOICE goto DROP_PREV_ERR
 set "CMD_KEY=!CHOICE: =!"
 if not defined CMD_KEY goto DROP_PREV_ERR
@@ -624,12 +700,20 @@ if /i "!AP_TYPE!"=="L" (
 :: folder, so it can be restored exactly (not just un-hidden).
 set "SELF_WAS_HIDDEN=0"
 set "SELF_WAS_SYSTEM=0"
-if /i "!MODE!"=="HIDE" (
-    for /f "eol=* delims=" %%S in ('attrib "!SCRIPT_FULL!" 2^>nul') do (
-        set "SELF_LINE=%%S"
-        set "SELF_PART=!SELF_LINE:~0,11!"
-        if not "!SELF_PART:H=!"=="!SELF_PART!" set "SELF_WAS_HIDDEN=1"
-        if not "!SELF_PART:S=!"=="!SELF_PART!" set "SELF_WAS_SYSTEM=1"
+set "SELF_READ_OK=0"
+set "SELF_AFFECTED=0"
+if /i "!MODE!"=="HIDE" if /i "!AP_TYPE!"=="D" (
+    set "META_FULL=!AP_FULL!"
+    call :CHECK_SCRIPT_ANCESTOR
+    set "SELF_AFFECTED=!IS_SCRIPT_ANCESTOR!"
+    if "!SELF_AFFECTED!"=="1" (
+        for /f "eol=* delims=" %%S in ('attrib "!SCRIPT_FULL!" 2^>nul') do (
+            set "SELF_READ_OK=1"
+            set "SELF_LINE=%%S"
+            set "SELF_PART=!SELF_LINE:~0,11!"
+            if not "!SELF_PART:H=!"=="!SELF_PART!" set "SELF_WAS_HIDDEN=1"
+            if not "!SELF_PART:S=!"=="!SELF_PART!" set "SELF_WAS_SYSTEM=1"
+        )
     )
 )
 
@@ -652,11 +736,15 @@ if /i "!AP_TYPE!"=="D" (
             if errorlevel 1 set "AP_FAIL=1"
         )
     )
-    if /i "!MODE!"=="HIDE" (
+    rem Restore the script's exact previous state only when this folder
+    rem actually contains the script, and only when that state was read
+    rem successfully - never clear attributes on a guess.
+    if "!SELF_AFFECTED!"=="1" if "!SELF_READ_OK!"=="1" (
         attrib -s -h "!SCRIPT_FULL!" >nul 2>&1
         if "!SELF_WAS_SYSTEM!"=="1" attrib +s "!SCRIPT_FULL!" >nul 2>&1
         if "!SELF_WAS_HIDDEN!"=="1" attrib +h "!SCRIPT_FULL!" >nul 2>&1
     )
+    if "!SELF_AFFECTED!"=="1" if "!SELF_READ_OK!"=="0" echo   [WARN] Could not read the script's previous attributes; left as-is.
     if "!AP_FAIL!"=="1" (
         echo   [FAIL] * !AP_LABEL!\
         set /a "FAIL_COUNT+=1"
@@ -699,17 +787,24 @@ exit /b 0
 :HANDLE_SEL_TOKEN
 set "TOK=%~1"
 if not defined TOK exit /b 0
-if "!TOK:~0,1!"=="-" exit /b 0
-if "!TOK:~-1!"=="-" exit /b 0
-if not "!TOK:--=!"=="!TOK!" exit /b 0
+if "!TOK:~0,1!"=="-" goto TOK_INVALID
+if "!TOK:~-1!"=="-" goto TOK_INVALID
+if not "!TOK:--=!"=="!TOK!" goto TOK_INVALID
 for /f "tokens=1,2,3 delims=-" %%P in ("!TOK!") do (
-    if not "%%R"=="" exit /b 0
-    if "%%Q"=="" (
+    if not "%%R"=="" set "INVALID_ANY=1"
+    if "%%R"=="" if "%%Q"=="" (
         call :VALIDATE_INT "%%P" V_ONE
+        if !V_ONE! LSS 1 set "INVALID_ANY=1"
+        if !V_ONE! GTR !ITEM_COUNT! set "INVALID_ANY=1"
         if !V_ONE! GEQ 1 if !V_ONE! LEQ !ITEM_COUNT! call :TOGGLE_ONE !V_ONE!
-    ) else (
+    )
+    if "%%R"=="" if not "%%Q"=="" (
         call :VALIDATE_INT "%%P" V_START
         call :VALIDATE_INT "%%Q" V_END
+        if !V_START! LSS 1 set "INVALID_ANY=1"
+        if !V_END! LSS 1 set "INVALID_ANY=1"
+        if !V_START! GTR !ITEM_COUNT! set "INVALID_ANY=1"
+        if !V_END! GTR !ITEM_COUNT! set "INVALID_ANY=1"
         if !V_START! GEQ 0 if !V_END! GEQ 0 (
             if !V_START! GTR !V_END! (
                 set "V_TMP=!V_START!"
@@ -724,6 +819,9 @@ for /f "tokens=1,2,3 delims=-" %%P in ("!TOK!") do (
         )
     )
 )
+exit /b 0
+:TOK_INVALID
+set "INVALID_ANY=1"
 exit /b 0
 
 :VALIDATE_INT
@@ -764,11 +862,18 @@ exit /b 0
 :: ==========================================================================
 
 :BUILD_LIST
+rem A failed listing must never look like an empty folder: check the
+rem folder is readable (dir /a lists . and .. even when empty) and
+rem that the list file was really created.
+set "LIST_FAIL=0"
+dir /a >nul 2>&1
+if errorlevel 1 set "LIST_FAIL=1"
 dir /a /b > "%SH_LISTFILE%" 2>nul
+if not exist "%SH_LISTFILE%" set "LIST_FAIL=1"
 exit /b 0
 
 :COUNT_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto COUNT_ONE_DONE
 set /a "ALL_CNT+=1"
@@ -777,7 +882,7 @@ endlocal & set "ALL_CNT=%ALL_CNT%"
 exit /b 0
 
 :OPT1_PREVIEW_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto OPT1_PREVIEW_DONE
 set /a "IDX+=1"
@@ -788,7 +893,7 @@ endlocal & set "IDX=%IDX%"
 exit /b 0
 
 :OPT1_EXEC_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto OPT1_EXEC_DONE
 call :CHECK_HIDDEN "!P_RAW!"
@@ -798,7 +903,7 @@ endlocal & set "OK_COUNT=%OK_COUNT%" & set "FAIL_COUNT=%FAIL_COUNT%" & set "SKIP
 exit /b 0
 
 :OPT2_DRAW_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto OPT2_DRAW_DONE
 set /a "IDX+=1"
@@ -819,7 +924,7 @@ endlocal & set "IDX=%IDX%" & set "SEL_TOTAL=%SEL_TOTAL%"
 exit /b 0
 
 :OPT2_CONFIRM_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto OPT2_CONFIRM_DONE
 set /a "IDX+=1"
@@ -836,7 +941,7 @@ endlocal & set "IDX=%IDX%" & set "SEL_TOTAL=%SEL_TOTAL%"
 exit /b 0
 
 :OPT2_EXEC_ONE
-set "P_RAW=%~1"
+set "P_RAW=%LIST_ITEM%"
 setlocal EnableDelayedExpansion
 if /i "!MODE!"=="HIDE" if /i "!P_RAW!"=="!SCRIPT!" goto OPT2_EXEC_DONE
 set /a "IDX+=1"
@@ -874,6 +979,11 @@ if /i "!MODE!"=="HIDE" if /i "!META_FULL!"=="!SCRIPT_FULL!" (
     echo    [!PRV_IDX!] [SKIP] !META_FULL! [Script protected]
     goto PREVIEW_ITEM_DONE
 )
+call :CHECK_SCRIPT_ANCESTOR
+if /i "!MODE!"=="HIDE" if "!IS_SCRIPT_ANCESTOR!"=="1" (
+    echo    [!PRV_IDX!] [SKIP] !META_FULL! [Script folder protected]
+    goto PREVIEW_ITEM_DONE
+)
 if not exist "!P_RAW!" (
     echo    [!PRV_IDX!] [ERR]  Not found: !P_RAW!
     goto PREVIEW_ITEM_DONE
@@ -903,6 +1013,12 @@ if /i "!MODE!"=="HIDE" if /i "!META_FULL!"=="!SCRIPT_FULL!" (
     set /a "SKIP_COUNT+=1"
     goto PROC_ITEM_DONE
 )
+call :CHECK_SCRIPT_ANCESTOR
+if /i "!MODE!"=="HIDE" if "!IS_SCRIPT_ANCESTOR!"=="1" (
+    echo   [SKIP] !META_FULL! [Script folder protected]
+    set /a "SKIP_COUNT+=1"
+    goto PROC_ITEM_DONE
+)
 if not exist "!P_RAW!" (
     echo   [ERR] Not found: !P_RAW!
     set /a "FAIL_COUNT+=1"
@@ -914,14 +1030,35 @@ call :APPLY_SINGLE "!META_FULL!" "!ITEM_TYPE!" "!META_FULL!"
 endlocal & set "OK_COUNT=%OK_COUNT%" & set "FAIL_COUNT=%FAIL_COUNT%" & set "SKIP_COUNT=%SKIP_COUNT%"
 goto PROC_LOOP
 
+:CHECK_SCRIPT_ANCESTOR
+:: Uses META_FULL. Sets IS_SCRIPT_ANCESTOR=1 when META_FULL is the
+:: script's own folder or any folder above it - hiding it would hide
+:: the script itself, whatever the script file's own attributes are.
+set "IS_SCRIPT_ANCESTOR=0"
+set "WALK_DIR=!SCRIPT_DIR!"
+if "!WALK_DIR:~-1!"=="\" if not "!WALK_DIR:~-2!"==":\" set "WALK_DIR=!WALK_DIR:~0,-1!"
+:ANCESTOR_LOOP
+if /i "!WALK_DIR!"=="!META_FULL!" set "IS_SCRIPT_ANCESTOR=1"
+if "!IS_SCRIPT_ANCESTOR!"=="1" exit /b 0
+for %%A in ("!WALK_DIR!") do set "PARENT_DIR=%%~dpA"
+if "!PARENT_DIR:~-1!"=="\" if not "!PARENT_DIR:~-2!"==":\" set "PARENT_DIR=!PARENT_DIR:~0,-1!"
+if /i "!PARENT_DIR!"=="!WALK_DIR!" exit /b 0
+set "WALK_DIR=!PARENT_DIR!"
+goto ANCESTOR_LOOP
+
 :ROOT_CHECK
 :: Uses META_FULL (already normalized by %~f, so C:\. , C:\folder\.. and
 :: C: at a root all collapse to the root form). Sets IS_ROOT=1 for a
 :: drive root (X:\) or a UNC share root (\\server\share).
 set "IS_ROOT=0"
-if "!META_FULL:~1,2!"==":\" if "!META_FULL:~3!"=="" set "IS_ROOT=1"
-if "!META_FULL:~0,2!"=="\\" (
-    set "UNC_REST=!META_FULL:~2!"
+set "ROOT_PATH=!META_FULL!"
+if /i "!ROOT_PATH:~0,8!"=="\\?\UNC\" set "ROOT_PATH=\\!ROOT_PATH:~8!"
+if /i "!ROOT_PATH:~0,8!"=="\\.\UNC\" set "ROOT_PATH=\\!ROOT_PATH:~8!"
+if "!ROOT_PATH:~0,4!"=="\\?\" set "ROOT_PATH=!ROOT_PATH:~4!"
+if "!ROOT_PATH:~0,4!"=="\\.\" set "ROOT_PATH=!ROOT_PATH:~4!"
+if "!ROOT_PATH:~1,2!"==":\" if "!ROOT_PATH:~3!"=="" set "IS_ROOT=1"
+if "!ROOT_PATH:~0,2!"=="\\" (
+    set "UNC_REST=!ROOT_PATH:~2!"
     if "!UNC_REST:~-1!"=="\" set "UNC_REST=!UNC_REST:~0,-1!"
     for /f "tokens=1,2,3 delims=\" %%A in ("!UNC_REST!") do (
         if not "%%B"=="" if "%%C"=="" set "IS_ROOT=1"
@@ -936,14 +1073,22 @@ exit /b 0
 :: start with ";" visible. Counters are exported on the endlocal line.
 set "LIST_FILE=%SH_ARGFILE%"
 if not "%~2"=="" set "LIST_FILE=%~2"
-if not exist "%LIST_FILE%" exit /b 0
+if not exist "%LIST_FILE%" (
+    set "LIST_FAIL=1"
+    exit /b 0
+)
 setlocal DisableDelayedExpansion
 if "%~2"=="" (
     rem Argument file: each line already holds quoted path(s).
     for /f "usebackq eol=* delims=" %%A in ("%LIST_FILE%") do call %1 %%A
 ) else (
-    rem Directory listing: quote each bare name so spaces and & survive.
-    for /f "usebackq eol=* delims=" %%A in ("%LIST_FILE%") do call %1 "%%A"
+    rem Directory listing: pass each bare name through the environment,
+    rem not as a call argument, so a name containing %VAR% is never
+    rem re-expanded by the call, and spaces / & / ! survive intact.
+    for /f "usebackq eol=* delims=" %%A in ("%LIST_FILE%") do (
+        set "LIST_ITEM=%%A"
+        call %1
+    )
 )
 endlocal & set "OK_COUNT=%OK_COUNT%" & set "FAIL_COUNT=%FAIL_COUNT%" & set "SKIP_COUNT=%SKIP_COUNT%" & set "PRV_IDX=%PRV_IDX%" & set "ALL_CNT=%ALL_CNT%" & set "IDX=%IDX%" & set "SEL_TOTAL=%SEL_TOTAL%"
 exit /b 0
@@ -952,7 +1097,10 @@ exit /b 0
 del "%SH_ARGFILE%" >nul 2>&1
 del "%SH_LISTFILE%" >nul 2>&1
 cls
-popd
+if "!PUSHED!"=="1" popd
+color
+title Command Prompt
 endlocal & set "SH_EXIT=%LAST_FAIL%"
+if defined OLD_CP chcp %OLD_CP% >nul
 if "%SH_EXIT%"=="0" exit /b 0
 exit /b 1
