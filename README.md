@@ -9,7 +9,10 @@ An interactive batch utility that flips the `+s +h` / `-s -h` attributes on file
 [![offline 100%](https://img.shields.io/badge/offline-100%25-0b7d72)](#privacy)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)](#requirements)
 [![no telemetry](https://img.shields.io/badge/telemetry-none-0b7d72)](#privacy)
+[![Persian and English](https://img.shields.io/badge/i18n-fa%20%C2%B7%20en-d4a72c)](#requirements)
 [![Apache 2.0 license](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
+
+**Direct download (V6):** [System-Hide.bat](https://github.com/Polaris-Void/System-Hide/releases/download/V6/System-Hide.bat)
 
 English | [فارسی](README.FA.md)
 
@@ -33,21 +36,24 @@ removes) exactly that pair of attributes, recursively for folders.
 
 - **Hide / Unhide modes** with three ways to pick targets:
   1. **Everything in this folder** — with a preview list and confirmation
-  2. **Select from list** — numbered items with `[H]`/`[V]` and `[D]`/`[F]`
+  2. **Select from list** — numbered items with `[H]` (Hidden and/or System) / `[V]` and `[D]`/`[F]`/`[L]` (link)
      markers; toggle by `1 3 5`, `1,3,5` or ranges like `1-3`, `A` all,
      `C` clear, `Y` process
   3. **Drag & drop / type path** — drop items into the window, or type a
      path; spaces, `&` and `!` in names survive intact
 - **Drop onto the icon** — drag files/folders onto `System-Hide.bat` itself
   and choose Hide or Unhide from the menu that opens
+- **Links are never followed** — junctions and symlinks are shown as `[L]` and skipped (counted as skipped), so hiding a link cannot change its target tree
+- **Drive roots are refused** — a drive root or UNC share root (however typed: `C:\`, `C:\.`, `C:\folder\..`) is skipped, and “Everything in this folder” refuses to run at a drive root
 - **Recursive for folders** — contents get the same attributes (`/s /d`).
   This applies to Unhide too: unhiding a folder removes `+s +h` from
   **everything inside it**, including items that were already hidden
   before System-Hide ever touched them
-- **Self-protecting** — the script never leaves itself hidden
+- **Self-protecting** — the script restores its own exact previous Hidden/System state after a bulk operation, and is skipped by full path when dropped/typed (a same-named file elsewhere is treated normally)
 - **Confirmations everywhere** — preview + Y/N before anything changes,
-  with an honest final count: items that succeeded and items that failed
-  (`attrib` results are checked per item; failures show as `[FAIL]`)
+  with an honest final count: succeeded, failed and skipped items
+  (`attrib` results are checked per item; failures show as `[FAIL]`,
+  an unreadable folder counts as failed, never as success)
 - No admin rights, no install, no network — pure `attrib`
 
 <a name="requirements"></a>
@@ -98,9 +104,11 @@ itself only if everything inside it should become visible.
 **Will Windows or antivirus complain?** `attrib` is a built-in Windows
 command; the script is plain text you can read before running.
 
-**Can I hide a whole drive's contents?** Technically yes via “everything
-in this folder” at the root — think twice: hiding system folders can
-confuse installers and updaters. Hide your folders, not Windows'.
+**Can I hide a whole drive's contents?** Not by accident: “Everything in
+this folder” refuses to run at a drive root, and a typed/dropped drive
+root is skipped. You can still select individual folders at a root from
+the list — think twice before hiding system folders, which can confuse
+installers and updaters. Hide your folders, not Windows'.
 
 **Does it work on USB drives?** Yes — attributes travel with the files.
 
@@ -108,7 +116,11 @@ confuse installers and updaters. Hide your folders, not Windows'.
 ## Privacy
 
 Fully offline, zero telemetry. It runs `attrib` on items you selected
-and nothing else; no logs are kept.
+and nothing else. Dropped/typed paths pass through a temporary file in
+`%TEMP%` that is deleted on normal exit; if you close the window or
+press Ctrl+C mid-run that temp file (with the paths in it) can remain
+in `%TEMP%` — delete `~sh_*.tmp` there if that matters to you. The exit
+code is non-zero if the last operation had failures.
 
 ## License
 
