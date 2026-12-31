@@ -157,6 +157,7 @@ if "!ALL_CNT!"=="0" goto OPT1_EMPTY
 goto OPT1_PREVIEW
 
 :LIST_FAIL_SCREEN
+set "LAST_FAIL=1"
 call :DRAW_HEADER "!MODE_TITLE! MENU"
 echo.
 echo   [ERR] Could not build the item list for this folder ^(the folder
@@ -466,6 +467,7 @@ pause
 goto OPT3_PREVIEW
 
 :OPT3_TEMP_FAIL
+set "LAST_FAIL=1"
 echo.
 echo   [ERR] Could not write the temporary file in "%SH_TEMPDIR%".
 echo         Nothing was changed.
@@ -739,10 +741,18 @@ if /i "!AP_TYPE!"=="D" (
     rem Restore the script's exact previous state only when this folder
     rem actually contains the script, and only when that state was read
     rem successfully - never clear attributes on a guess.
+    set "RESTORE_FAIL=0"
     if "!SELF_AFFECTED!"=="1" if "!SELF_READ_OK!"=="1" (
         attrib -s -h "!SCRIPT_FULL!" >nul 2>&1
+        if errorlevel 1 set "RESTORE_FAIL=1"
         if "!SELF_WAS_SYSTEM!"=="1" attrib +s "!SCRIPT_FULL!" >nul 2>&1
+        if "!SELF_WAS_SYSTEM!"=="1" if errorlevel 1 set "RESTORE_FAIL=1"
         if "!SELF_WAS_HIDDEN!"=="1" attrib +h "!SCRIPT_FULL!" >nul 2>&1
+        if "!SELF_WAS_HIDDEN!"=="1" if errorlevel 1 set "RESTORE_FAIL=1"
+    )
+    if "!RESTORE_FAIL!"=="1" (
+        echo   [WARN] Could not restore the script's own previous attributes.
+        set "AP_FAIL=1"
     )
     if "!SELF_AFFECTED!"=="1" if "!SELF_READ_OK!"=="0" echo   [WARN] Could not read the script's previous attributes; left as-is.
     if "!AP_FAIL!"=="1" (

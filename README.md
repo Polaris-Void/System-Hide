@@ -120,7 +120,8 @@ and nothing else. Dropped/typed paths pass through a temporary file in
 `%TEMP%` that is deleted on normal exit; if you close the window or
 press Ctrl+C mid-run that temp file (with the paths in it) can remain
 in `%TEMP%` — delete `~sh_*.tmp` there if that matters to you. The exit
-code is non-zero if the last operation had failures. On normal exit the console colour and code page are restored (the window size stays 78x32). Names containing a `%VAR%` pair are handled in the numbered list; in typed/dropped paths such a name may still be expanded by `cmd.exe`, so check the preview before confirming.
+code is non-zero if the last operation had failures (including a
+failed item-list build or temporary-file write). On normal exit the console colour and code page are restored (the window size stays 78x32). Names containing a `%VAR%` pair are handled in the numbered list; in typed/dropped paths such a name may still be expanded by `cmd.exe`, so check the preview before confirming.
 
 ## License
 
